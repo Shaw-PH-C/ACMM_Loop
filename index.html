@@ -1,0 +1,1988 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>晚宴主視覺｜影片＋原圖鎖字合成器</title>
+  <style>
+    /* =========================================
+       設計系統變數與基礎重置 (Dark Luxury Studio UI)
+       ========================================= */
+    :root {
+      --bg-app: #060b14;
+      --bg-panel: #0c1422;
+      --bg-card: #121d2f;
+      --bg-card-hover: #17253b;
+      --border-subtle: rgba(212, 175, 55, 0.16);
+      --border-strong: rgba(212, 175, 55, 0.42);
+      --gold-primary: #d4af37;
+      --gold-light: #f3d98b;
+      --gold-glow: rgba(212, 175, 55, 0.25);
+      --teal-accent: #14b8a6;
+      --danger: #ef4444;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --sidebar-width: 390px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-panel);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(212, 175, 55, 0.28);
+      border-radius: 99px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(212, 175, 55, 0.5);
+    }
+
+    /* =========================================
+       主版面架構
+       ========================================= */
+    .app-shell {
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
+
+    /* 左側／中央預覽舞台區 */
+    .stage-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: radial-gradient(circle at 50% 35%, #0e1c2e 0%, #050911 80%);
+      position: relative;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(6, 11, 20, 0.78);
+      backdrop-filter: blur(10px);
+      gap: 12px;
+      flex-wrap: wrap;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #f3d98b, #b68a24);
+      color: #060b14;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 15px;
+      box-shadow: 0 0 16px var(--gold-glow);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      background: linear-gradient(90deg, #fff, var(--gold-light));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* 畫布容器 */
+    .canvas-viewport {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .canvas-frame {
+      position: relative;
+      width: 100%;
+      max-width: 100%;
+      max-height: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: var(--radius-md);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75), 0 0 0 1px var(--border-subtle);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      touch-action: none;
+    }
+
+    #mainCanvas.brush-active {
+      cursor: crosshair;
+    }
+
+    /* 錄製中狀態徽章 */
+    .rec-badge {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 99px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(239, 68, 68, 0.65);
+      color: #fecaca;
+      font-size: 12px;
+      font-weight: 600;
+      z-index: 20;
+      pointer-events: none;
+    }
+    .rec-badge.active {
+      display: flex;
+    }
+    .rec-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--danger);
+      animation: pulseRec 1s infinite;
+    }
+    @keyframes pulseRec {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.85); }
+    }
+
+    /* 全螢幕專屬樣式 */
+    .canvas-frame:fullscreen,
+    .canvas-frame:-webkit-full-screen {
+      width: 100vw !important;
+      height: 100vh !important;
+      max-width: none !important;
+      max-height: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      background: #000 !important;
+      aspect-ratio: auto !important;
+    }
+
+    .canvas-frame.cursor-hidden {
+      cursor: none !important;
+    }
+
+    .fs-exit-btn {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      z-index: 9999;
+      padding: 10px 16px;
+      border-radius: 99px;
+      background: rgba(6, 11, 20, 0.78);
+      border: 1px solid var(--border-strong);
+      color: var(--gold-light);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      display: none;
+      transition: opacity 0.25s ease, transform 0.2s ease;
+    }
+    .fs-exit-btn:hover {
+      background: rgba(212, 175, 55, 0.22);
+      transform: translateY(-1px);
+    }
+
+    /* 底部狀態列 */
+    .stage-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 20px;
+      border-top: 1px solid var(--border-subtle);
+      background: rgba(6, 11, 20, 0.85);
+      font-size: 12px;
+      color: var(--text-muted);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .playback-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* =========================================
+       右側控制側邊欄
+       ========================================= */
+    .sidebar {
+      width: var(--sidebar-width);
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      transition: width 0.25s ease, transform 0.25s ease;
+      flex-shrink: 0;
+      z-index: 15;
+    }
+
+    .sidebar.collapsed {
+      width: 0;
+      border-left: none;
+      overflow: hidden;
+    }
+
+    .sidebar-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* 卡片區塊 */
+    .panel-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--gold-light);
+      letter-spacing: 0.4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hint-text {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    /* =========================================
+       按鈕與互動元件
+       ========================================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: #172336;
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #20314a;
+      border-color: var(--border-strong);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #e5c35c, #b88b22);
+      color: #070c16;
+      border-color: #f3d98b;
+      box-shadow: 0 4px 14px rgba(212, 175, 55, 0.22);
+    }
+    .btn-gold:hover:not(:disabled) {
+      background: linear-gradient(135deg, #f3d98b, #cfa02f);
+      border-color: #fff2c2;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.28);
+    }
+
+    .btn-active {
+      background: rgba(212, 175, 55, 0.2);
+      border-color: var(--gold-primary);
+      color: var(--gold-light);
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 11.5px;
+    }
+
+    .btn-block {
+      width: 100%;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-row > .btn {
+      flex: 1;
+    }
+
+    /* 上傳拖放區 */
+    .upload-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .dropzone {
+      border: 1px dashed rgba(212, 175, 55, 0.35);
+      border-radius: var(--radius-md);
+      padding: 12px 10px;
+      text-align: center;
+      background: rgba(6, 11, 20, 0.45);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      position: relative;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover {
+      border-color: var(--gold-light);
+      background: rgba(212, 175, 55, 0.08);
+    }
+
+    .dropzone-icon {
+      font-size: 18px;
+    }
+
+    .dropzone-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .dropzone-status {
+      font-size: 11px;
+      color: var(--text-muted);
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .dropzone.loaded {
+      border-style: solid;
+      border-color: rgba(20, 184, 166, 0.55);
+      background: rgba(20, 184, 166, 0.07);
+    }
+    .dropzone.loaded .dropzone-status {
+      color: #5eead4;
+    }
+
+    /* 分頁切換 (Segmented Tabs) */
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: #080f1c;
+      padding: 3px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      gap: 3px;
+    }
+
+    .seg-btn {
+      padding: 7px 4px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      font-family: inherit;
+    }
+
+    .seg-btn.active {
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.28), rgba(212, 175, 55, 0.14));
+      color: var(--gold-light);
+      box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.4);
+    }
+
+    /* 滑桿控制項 */
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .control-value {
+      color: var(--gold-light);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      font-size: 11.5px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 99px;
+      background: #1e2d45;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--gold-light);
+      border: 2px solid #09101d;
+      box-shadow: 0 0 6px rgba(212, 175, 55, 0.6);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    .sub-box {
+      background: rgba(6, 11, 20, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sub-box-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #cbd5e1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+    }
+
+    /* 開關 Switch */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .switch {
+      position: relative;
+      width: 38px;
+      height: 20px;
+      background: #1e2d45;
+      border-radius: 99px;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      transition: transform 0.2s, background 0.2s;
+    }
+    input[type="checkbox"]:checked + .switch {
+      background: rgba(212, 175, 55, 0.45);
+    }
+    input[type="checkbox"]:checked + .switch::after {
+      transform: translateX(18px);
+      background: var(--gold-light);
+    }
+
+    /* 錄製模式單選 */
+    .radio-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .radio-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(6, 11, 20, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .radio-option input {
+      accent-color: var(--gold-primary);
+    }
+
+    /* Toast 訊息提示 */
+    .toast-container {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: rgba(12, 20, 34, 0.94);
+      color: var(--text-main);
+      border: 1px solid var(--border-strong);
+      padding: 10px 16px;
+      border-radius: 99px;
+      font-size: 12.5px;
+      font-weight: 500;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      animation: toastIn 0.25s ease;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* 響應式配置：平板與手機 */
+    @media (max-width: 960px) {
+      .app-shell {
+        flex-direction: column;
+        height: auto;
+        min-height: 100vh;
+        overflow-y: auto;
+      }
+      .stage-area {
+        min-height: 54vh;
+      }
+      .sidebar {
+        width: 100%;
+        height: auto;
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+      }
+      .sidebar.collapsed {
+        height: 0;
+        width: 100%;
+      }
+      .sidebar-scroll {
+        overflow-y: visible;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左側／中央：16:9 即時合成預覽舞台 -->
+    <main class="stage-area">
+      <header class="top-bar">
+        <div class="brand">
+          <div class="brand-badge">G</div>
+          <div>
+            <div class="brand-title">晚宴主視覺｜影片＋原圖鎖字合成器</div>
+            <div class="brand-sub">1920×1080 即時羽化合成・文字 100% 銳利鎖定・支援全螢幕與匯出</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button id="btnFullscreen" class="btn btn-gold" title="進入純淨全螢幕播放模式（ESC 退出）">
+            ⛶ 全螢幕播放
+          </button>
+          <button id="btnToggleSidebar" class="btn" title="收合或展開右側控制面板">
+            ☰ 收合面板
+          </button>
+        </div>
+      </header>
+
+      <div class="canvas-viewport">
+        <div id="canvasFrame" class="canvas-frame">
+          <canvas id="mainCanvas" width="1920" height="1080"></canvas>
+
+          <!-- 錄製狀態徽章 -->
+          <div id="recBadge" class="rec-badge">
+            <span class="rec-dot"></span>
+            <span id="recTimerText">錄製中 00:00.0</span>
+          </div>
+
+          <!-- 全螢幕浮動退出鈕 -->
+          <button id="fsExitBtn" class="fs-exit-btn">✕ 退出全螢幕 (ESC)</button>
+        </div>
+      </div>
+
+      <footer class="stage-footer">
+        <div class="playback-bar">
+          <button id="btnPlayPause" class="btn btn-sm">⏸ 暫停</button>
+          <span id="timeDisplay" style="font-variant-numeric: tabular-nums;">00.00s / 06.00s</span>
+          <span id="sourceModeBadge" style="color: var(--gold-light);">● 內建示範素材</span>
+        </div>
+        <div>
+          輸出解析度：<strong>1920 × 1080 (16:9)</strong>
+        </div>
+      </footer>
+    </main>
+
+    <!-- 右側：控制側邊欄 -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-scroll">
+
+        <!-- 1. 素材上傳與內建示範 -->
+        <section class="panel-card">
+          <div class="card-header">
+            <div class="card-title">① 素材載入</div>
+            <button id="btnLoadDemo" class="btn btn-sm">✨ 載入內建示範素材</button>
+          </div>
+          <div class="upload-grid">
+            <label id="dropImage" class="dropzone" for="inputImage">
+              <span class="dropzone-icon">🖼️</span>
+              <span class="dropzone-label">原始靜態圖片</span>
+              <span id="statusImage" class="dropzone-status">點擊或拖放 JPG/PNG</span>
+              <input id="inputImage" type="file" accept="image/*" class="hidden" />
+            </label>
+            <label id="dropVideo" class="dropzone" for="inputVideo">
+              <span class="dropzone-icon">🎬</span>
+              <span class="dropzone-label">AI 動態影片</span>
+              <span id="statusVideo" class="dropzone-status">點擊或拖放 MP4/MOV</span>
+              <input id="inputVideo" type="file" accept="video/*" class="hidden" />
+            </label>
+          </div>
+          <p class="hint-text">
+            將原圖放在上層鎖定清晰文字與 Logo，AI 影片放在底層呈現流動波浪；兩者皆可隨時替換。
+          </p>
+        </section>
+
+        <!-- 2. 鎖字羽化遮罩模式 -->
+        <section class="panel-card">
+          <div class="card-header">
+            <div class="card-title">② 鎖字羽化遮罩</div>
+            <label class="toggle-row" title="以青金色半透明標示目前被鎖定為靜態原圖的區域（錄影與全螢幕時自動隱藏）">
+              <span style="font-size:11.5px; color:var(--text-muted);">顯示遮罩範圍</span>
+              <input id="chkShowMask" type="checkbox" class="hidden" />
+              <span class="switch"></span>
+            </label>
+          </div>
+
+          <div class="segmented" role="tablist">
+            <button class="seg-btn active" data-mask-mode="dual">雙區智慧鎖定</button>
+            <button class="seg-btn" data-mask-mode="gradient">上半部漸層</button>
+            <button class="seg-btn" data-mask-mode="brush">自由柔邊筆刷</button>
+          </div>
+
+          <!-- 模式 1：雙區智慧鎖定 (Logo + 標題) -->
+          <div id="panelDual" class="mask-panel" style="display:flex; flex-direction:column; gap:10px;">
+            <p class="hint-text">
+              專為「左上 Logo ＋ 中央標題 ＋ 右側上揚波浪」構圖設計，精準避開右側高起波浪。
+            </p>
+
+            <div class="sub-box">
+              <div class="sub-box-title">
+                <span>區域一：左上角 Logo 區</span>
+              </div>
+              <div class="grid-2">
+                <div class="control-group">
+                  <div class="control-label"><span>X 位置</span><span id="valLogoX" class="control-value">2%</span></div>
+                  <input id="logoX" type="range" min="0" max="50" step="0.5" value="2" />
+                </div>
+                <div class="control-group">
+                  <div class="control-label"><span>Y 位置</span><span id="valLogoY" class="control-value">2%</span></div>
+                  <input id="logoY" type="range" min="0" max="50" step="0.5" value="2" />
+                </div>
+                <div class="control-group">
+                  <div class="control-label"><span>寬度</span><span id="valLogoW" class="control-value">22%</span></div>
+                  <input id="logoW" type="range" min="5" max="50" step="0.5" value="22" />
+                </div>
+                <div class="control-group">
+                  <div class="control-label"><span>高度</span><span id="valLogoH" class="control-value">17%</span></div>
+                  <input id="logoH" type="range" min="5" max="45" step="0.5" value="17" />
+                </div>
+              </div>
+            </div>
+
+            <div class="sub-box">
+              <div class="sub-box-title">
+                <span>區域二：中央標題文字區</span>
+              </div>
+              <div class="grid-2">
+                <div class="control-group">
+                  <div class="control-label"><span>X 位置</span><span id="valTitleX" class="control-value">16%</span></div>
+                  <input id="titleX" type="range" min="0" max="50" step="0.5" value="16" />
+                </div>
+                <div class="control-group">
+                  <div class="control-label"><span>Y 位置</span><span id="valTitleY" class="control-value">9%</span></div>
+                  <input id="titleY" type="range" min="0" max="60" step="0.5" value="9" />
+                </div>
+                <div class="control-group">
+                  <div class="control-label"><span>寬度</span><span id="valTitleW" class="control-value">68%</span></div>
+                  <input id="titleW" type="range" min="15" max="100" step="0.5" value="68" />
+                </div>
+                <div class="control-group">
+                  <div class="control-label"><span>高度</span><span id="valTitleH" class="control-value">27%</span></div>
+                  <input id="titleH" type="range" min="8" max="60" step="0.5" value="27" />
+                </div>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="control-label"><span>羽化柔和度 (Feather)</span><span id="valDualFeather" class="control-value">45 px</span></div>
+              <input id="dualFeather" type="range" min="0" max="120" step="1" value="45" />
+            </div>
+          </div>
+
+          <!-- 模式 2：上半部漸層羽化 -->
+          <div id="panelGradient" class="mask-panel hidden" style="display:flex; flex-direction:column; gap:10px;">
+            <p class="hint-text">
+              以單一柔和漸層分界線鎖定上半部；微調傾斜角度可自然避開右側上揚的波浪。
+            </p>
+            <div class="control-group">
+              <div class="control-label"><span>分界高度 (Y%)</span><span id="valGradY" class="control-value">42%</span></div>
+              <input id="gradY" type="range" min="10" max="85" step="0.5" value="42" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>傾斜角度</span><span id="valGradAngle" class="control-value">-6°</span></div>
+              <input id="gradAngle" type="range" min="-25" max="25" step="0.5" value="-6" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>羽化寬度</span><span id="valGradFeather" class="control-value">140 px</span></div>
+              <input id="gradFeather" type="range" min="0" max="400" step="2" value="140" />
+            </div>
+          </div>
+
+          <!-- 模式 3：自由柔邊筆刷 -->
+          <div id="panelBrush" class="mask-panel hidden" style="display:flex; flex-direction:column; gap:10px;">
+            <p class="hint-text">
+              直接在左側畫布上塗抹！建議開啟「顯示遮罩範圍」輔助繪製。
+            </p>
+            <div class="btn-row">
+              <button id="btnBrushLock" class="btn btn-sm btn-active">🖌️ 鎖定原圖（靜止）</button>
+              <button id="btnBrushErase" class="btn btn-sm">🧽 擦除（露出影片）</button>
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>筆刷大小</span><span id="valBrushSize" class="control-value">160 px</span></div>
+              <input id="brushSize" type="range" min="20" max="420" step="5" value="160" />
+            </div>
+            <div class="control-group">
+              <div class="control-label"><span>柔邊羽化</span><span id="valBrushSoft" class="control-value">75%</span></div>
+              <input id="brushSoft" type="range" min="0" max="100" step="1" value="75" />
+            </div>
+            <div class="btn-row">
+              <button id="btnBrushUndo" class="btn btn-sm">↩ 復原</button>
+              <button id="btnBrushFillTop" class="btn btn-sm">⬆️ 重設上半部</button>
+              <button id="btnBrushClear" class="btn btn-sm btn-danger">🗑️ 清除</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. 影片播放與色彩校正 -->
+        <section class="panel-card">
+          <div class="card-header">
+            <div class="card-title">③ 播放與影片調色</div>
+            <button id="btnResetColor" class="btn btn-sm">↺ 重設調色</button>
+          </div>
+
+          <div class="grid-2">
+            <div class="control-group">
+              <div class="control-label"><span>播放速度</span><span id="valSpeed" class="control-value">1.00x</span></div>
+              <input id="playbackSpeed" type="range" min="0.3" max="1.5" step="0.05" value="1.0" />
+            </div>
+            <div class="control-group" title="修剪首尾幀循環影片最後一幀，消除銜接頓點">
+              <div class="control-label"><span>尾端修剪</span><span id="valLoopTrim" class="control-value">0.04s</span></div>
+              <input id="loopTrim" type="range" min="0" max="0.30" step="0.01" value="0.04" />
+            </div>
+          </div>
+
+          <div class="sub-box">
+            <div class="sub-box-title">
+              <span>AI 影片底色對齊微調</span>
+            </div>
+            <div class="grid-2">
+              <div class="control-group">
+                <div class="control-label"><span>亮度</span><span id="valBright" class="control-value">100%</span></div>
+                <input id="colorBright" type="range" min="50" max="150" step="1" value="100" />
+              </div>
+              <div class="control-group">
+                <div class="control-label"><span>對比</span><span id="valContrast" class="control-value">100%</span></div>
+                <input id="colorContrast" type="range" min="50" max="150" step="1" value="100" />
+              </div>
+              <div class="control-group">
+                <div class="control-label"><span>飽和度</span><span id="valSat" class="control-value">100%</span></div>
+                <input id="colorSat" type="range" min="50" max="150" step="1" value="100" />
+              </div>
+              <div class="control-group">
+                <div class="control-label"><span>色相微調</span><span id="valHue" class="control-value">0°</span></div>
+                <input id="colorHue" type="range" min="-30" max="30" step="1" value="0" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. 一鍵匯出工具 -->
+        <section class="panel-card">
+          <div class="card-header">
+            <div class="card-title">④ 匯出與出檔</div>
+          </div>
+
+          <div class="radio-stack">
+            <label class="radio-option">
+              <input type="radio" name="recMode" value="auto" checked />
+              <span><strong>自動錄製 1 輪完整循環</strong>（自動歸零起錄並於循環尾端停止）</span>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="recMode" value="manual" />
+              <span><strong>手動開始／停止錄製</strong>（自由控制錄製長度）</span>
+            </label>
+          </div>
+
+          <button id="btnRecord" class="btn btn-gold btn-block">
+            ⏺ 錄製並匯出合成影片 (1080p)
+          </button>
+
+          <button id="btnExportPng" class="btn btn-block">
+            ⬇️ 匯出透明羽化 PNG（供 iMovie 使用）
+          </button>
+
+          <p class="hint-text">
+            影片以 1920×1080 高碼率 (14 Mbps) 錄製，瀏覽器支援時優先輸出 MP4，否則自動輸出 WebM。
+          </p>
+        </section>
+
+      </div>
+    </aside>
+  </div>
+
+  <!-- Toast 通知容器 -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- 隱藏的影片元素，作為底層動態來源 -->
+  <video id="sourceVideo" muted playsinline crossorigin="anonymous" class="hidden"></video>
+
+  <script>
+    /**
+     * =========================================================================
+     * 晚宴主視覺｜影片＋原圖鎖字合成器 (純 Vanilla JS 離線單頁版)
+     * 內部畫布皆維持 1920x1080 滿版解析度，確保預覽與匯出 100% 一致
+     * =========================================================================
+     */
+    (function () {
+      'use strict';
+
+      const W = 1920;
+      const H = 1080;
+
+      // ---------- DOM 參照 ----------
+      const mainCanvas = document.getElementById('mainCanvas');
+      const mainCtx = mainCanvas.getContext('2d', { alpha: false });
+      const canvasFrame = document.getElementById('canvasFrame');
+      const sourceVideo = document.getElementById('sourceVideo');
+
+      const btnFullscreen = document.getElementById('btnFullscreen');
+      const fsExitBtn = document.getElementById('fsExitBtn');
+      const btnToggleSidebar = document.getElementById('btnToggleSidebar');
+      const sidebar = document.getElementById('sidebar');
+
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const timeDisplay = document.getElementById('timeDisplay');
+      const sourceModeBadge = document.getElementById('sourceModeBadge');
+      const btnLoadDemo = document.getElementById('btnLoadDemo');
+
+      const inputImage = document.getElementById('inputImage');
+      const inputVideo = document.getElementById('inputVideo');
+      const dropImage = document.getElementById('dropImage');
+      const dropVideo = document.getElementById('dropVideo');
+      const statusImage = document.getElementById('statusImage');
+      const statusVideo = document.getElementById('statusVideo');
+
+      const chkShowMask = document.getElementById('chkShowMask');
+      const segButtons = document.querySelectorAll('.seg-btn');
+      const panelDual = document.getElementById('panelDual');
+      const panelGradient = document.getElementById('panelGradient');
+      const panelBrush = document.getElementById('panelBrush');
+
+      const btnBrushLock = document.getElementById('btnBrushLock');
+      const btnBrushErase = document.getElementById('btnBrushErase');
+      const btnBrushUndo = document.getElementById('btnBrushUndo');
+      const btnBrushFillTop = document.getElementById('btnBrushFillTop');
+      const btnBrushClear = document.getElementById('btnBrushClear');
+
+      const btnResetColor = document.getElementById('btnResetColor');
+      const btnRecord = document.getElementById('btnRecord');
+      const btnExportPng = document.getElementById('btnExportPng');
+      const recBadge = document.getElementById('recBadge');
+      const recTimerText = document.getElementById('recTimerText');
+      const toastContainer = document.getElementById('toastContainer');
+
+      // ---------- 離屏畫布 (1920x1080) ----------
+      const maskCanvas = createOffscreen(W, H);
+      const maskCtx = maskCanvas.getContext('2d');
+
+      const brushCanvas = createOffscreen(W, H);
+      const brushCtx = brushCanvas.getContext('2d');
+
+      const tempCompositeCanvas = createOffscreen(W, H);
+      const tempCompositeCtx = tempCompositeCanvas.getContext('2d');
+
+      const demoStaticCanvas = createOffscreen(W, H);
+      const demoStaticCtx = demoStaticCanvas.getContext('2d');
+
+      const overlayTintCanvas = createOffscreen(W, H);
+      const overlayTintCtx = overlayTintCanvas.getContext('2d');
+
+      function createOffscreen(width, height) {
+        const c = document.createElement('canvas');
+        c.width = width;
+        c.height = height;
+        return c;
+      }
+
+      // ---------- 應用程式狀態 ----------
+      const state = {
+        useDemoImage: true,
+        useDemoVideo: true,
+        userImage: null,
+        isPlaying: true,
+        demoDuration: 6.0,
+        demoTime: 0,
+        lastFrameTs: performance.now(),
+
+        maskMode: 'dual', // 'dual' | 'gradient' | 'brush'
+        showMaskOverlay: false,
+        maskDirty: true,
+
+        // 模式 1：雙區智慧鎖定參數 (%)
+        dual: {
+          logoX: 2, logoY: 2, logoW: 22, logoH: 17,
+          titleX: 16, titleY: 9, titleW: 68, titleH: 27,
+          feather: 45
+        },
+
+        // 模式 2：上半部漸層參數
+        gradient: {
+          y: 42,
+          angle: -6,
+          feather: 140
+        },
+
+        // 模式 3：自由柔邊筆刷參數
+        brush: {
+          mode: 'lock', // 'lock' | 'erase'
+          size: 160,
+          softness: 75,
+          isDrawing: false,
+          lastX: 0,
+          lastY: 0,
+          undoStack: []
+        },
+
+        // 播放與調色參數
+        playbackSpeed: 1.0,
+        loopTrim: 0.04,
+        color: {
+          brightness: 100,
+          contrast: 100,
+          saturation: 100,
+          hue: 0
+        },
+
+        // 錄製狀態
+        recording: {
+          active: false,
+          mode: 'auto',
+          recorder: null,
+          chunks: [],
+          startTime: 0,
+          mimeType: '',
+          ext: 'webm',
+          autoLoopStarted: false,
+          prevDemoTime: 0
+        },
+
+        // 全螢幕游標隱藏計時器
+        fsCursorTimer: null
+      };
+
+      // ---------- 工具函式：Toast 通知 ----------
+      function showToast(msg, duration = 2800) {
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.textContent = msg;
+        toastContainer.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, duration);
+      }
+
+      // =========================================================================
+      // 內建示範素材產生器（靜態晚宴標題圖 ＋ 動態流動金色波浪）
+      // =========================================================================
+      function buildDemoStaticGraphic() {
+        const ctx = demoStaticCtx;
+        ctx.clearRect(0, 0, W, H);
+
+        // 深藍綠奢華背景漸層
+        const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.22, 60, W * 0.5, H * 0.45, W * 0.72);
+        bgGrad.addColorStop(0, '#094c4c');
+        bgGrad.addColorStop(0.42, '#062436');
+        bgGrad.addColorStop(1, '#030d1a');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // 幾何斜向光束裝飾
+        ctx.save();
+        ctx.fillStyle = 'rgba(20, 148, 140, 0.09)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(220, 0); ctx.lineTo(420, H); ctx.lineTo(180, H);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(W - 220, 0); ctx.lineTo(W, 0); ctx.lineTo(W - 180, H); ctx.lineTo(W - 420, H);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // 左上角金色圓徽 Logo 示範
+        ctx.save();
+        const lx = 140, ly = 105;
+        const logoGrad = ctx.createLinearGradient(lx - 45, ly - 45, lx + 45, ly + 45);
+        logoGrad.addColorStop(0, '#fff2b2');
+        logoGrad.addColorStop(0.5, '#d4af37');
+        logoGrad.addColorStop(1, '#9c6e14');
+        ctx.strokeStyle = logoGrad;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 42, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = logoGrad;
+        ctx.font = 'bold 30px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('60', lx, ly + 2);
+
+        ctx.textAlign = 'left';
+        ctx.font = 'bold 26px "Segoe UI", sans-serif';
+        ctx.fillText('GALA BANK', lx + 64, ly - 10);
+        ctx.font = '500 18px "PingFang TC", "Microsoft JhengHei", sans-serif';
+        ctx.fillStyle = '#e7c973';
+        ctx.fillText('年度海外經理人晚宴', lx + 64, ly + 20);
+        ctx.restore();
+
+        // 中央主標題文字（金屬質感漸層）
+        ctx.save();
+        const goldTextGrad = ctx.createLinearGradient(0, 120, 0, 380);
+        goldTextGrad.addColorStop(0, '#fff7d1');
+        goldTextGrad.addColorStop(0.45, '#e8c45e');
+        goldTextGrad.addColorStop(1, '#b68622');
+
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+        ctx.shadowBlur = 16;
+        ctx.shadowOffsetY = 6;
+        ctx.fillStyle = goldTextGrad;
+        ctx.textAlign = 'center';
+
+        ctx.font = 'bold 72px Georgia, serif';
+        ctx.fillText('2026', W / 2, 195);
+
+        ctx.font = '600 58px Georgia, serif';
+        ctx.fillText('Annual Country Management Meeting Gala Dinner', W / 2, 268);
+
+        // 金色細分隔線
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(232, 196, 94, 0.78)';
+        ctx.fillRect(W * 0.21, 290, W * 0.58, 2);
+
+        // 繁體中文主標題
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = goldTextGrad;
+        ctx.font = 'bold 46px "PingFang TC", "Microsoft JhengHei", sans-serif';
+        ctx.fillText('年 度 海 外 經 理 人 會 議 晚 宴', W / 2, 355);
+        ctx.restore();
+      }
+
+      // 預先產生固定種子的示範星塵粒子
+      const demoParticles = Array.from({ length: 85 }, (_, i) => ({
+        x: ((i * 239) % 1000) / 1000 * W,
+        y: 0.42 * H + (((i * 613) % 1000) / 1000) * (0.56 * H),
+        r: 1.5 + (i % 5) * 1.1,
+        phase: (i / 85) * Math.PI * 2,
+        speed: 1 + (i % 3),
+        isBokeh: i % 9 === 0
+      }));
+
+      // 繪製內建動態金色波浪（6 秒完美無縫循環）
+      function renderDemoVideoFrame(ctx, t) {
+        // 先鋪上與靜態圖一致的深藍綠背景
+        ctx.drawImage(demoStaticCanvas, 0, 0);
+
+        const phase = (t / state.demoDuration) * Math.PI * 2;
+
+        // 繪製 4 層交織半透明金色與祖母綠絲帶波浪（右側刻意上揚以測試雙區鎖定）
+        const ribbons = [
+          { yBase: 0.70, amp: 135, freq: 1.35, width: 140, color1: 'rgba(18, 92, 90, 0.55)', color2: 'rgba(243, 217, 139, 0.55)', offset: 0 },
+          { yBase: 0.66, amp: 155, freq: 1.15, width: 110, color1: 'rgba(212, 175, 55, 0.35)', color2: 'rgba(255, 240, 185, 0.75)', offset: 1.1 },
+          { yBase: 0.74, amp: 120, freq: 1.55, width: 95,  color1: 'rgba(14, 65, 72, 0.62)',  color2: 'rgba(218, 178, 78, 0.68)', offset: 2.4 },
+          { yBase: 0.68, amp: 145, freq: 1.25, width: 55,  color1: 'rgba(255, 246, 204, 0.65)', color2: 'rgba(212, 175, 55, 0.25)', offset: 3.7 }
+        ];
+
+        ctx.save();
+        ribbons.forEach((rb, idx) => {
+          const grad = ctx.createLinearGradient(0, H * 0.45, W, H * 0.95);
+          grad.addColorStop(0, rb.color1);
+          grad.addColorStop(0.55, rb.color2);
+          grad.addColorStop(1, rb.color1);
+
+          ctx.beginPath();
+          const steps = 64;
+          for (let i = 0; i <= steps; i++) {
+            const nx = i / steps;
+            const x = nx * W;
+            // 右側邊緣自然向上揚起（模擬原圖右側高起波浪）
+            const rightLift = Math.pow(nx, 3.2) * -290;
+            const wave =
+              Math.sin(nx * Math.PI * 2 * rb.freq - phase + rb.offset) * rb.amp +
+              Math.cos(nx * Math.PI * 3 + phase * 1 + rb.offset) * 32;
+            const y = H * rb.yBase + wave + rightLift;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+
+          for (let i = steps; i >= 0; i--) {
+            const nx = i / steps;
+            const x = nx * W;
+            const rightLift = Math.pow(nx, 3.2) * -290;
+            const thickness = rb.width * (0.65 + 0.45 * Math.sin(nx * Math.PI * 2 + phase + idx));
+            const wave =
+              Math.sin(nx * Math.PI * 2 * rb.freq - phase + rb.offset) * rb.amp +
+              Math.cos(nx * Math.PI * 3 + phase * 1 + rb.offset) * 32;
+            const y = H * rb.yBase + wave + rightLift + thickness;
+            ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          ctx.fillStyle = grad;
+          ctx.fill();
+
+          // 高光亮邊
+          ctx.strokeStyle = 'rgba(255, 247, 214, 0.55)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        });
+
+        // 繪製閃爍漂浮的金粉與柔和散景光斑
+        demoParticles.forEach((p) => {
+          const driftY = Math.sin(phase * p.speed + p.phase) * 28;
+          const driftX = Math.cos(phase + p.phase) * 18;
+          const alpha = 0.25 + 0.65 * (0.5 + 0.5 * Math.sin(phase * 2 + p.phase));
+
+          if (p.isBokeh) {
+            const rad = p.r * 7;
+            const g = ctx.createRadialGradient(p.x + driftX, p.y + driftY, 0, p.x + driftX, p.y + driftY, rad);
+            g.addColorStop(0, `rgba(255, 242, 200, ${alpha * 0.7})`);
+            g.addColorStop(1, 'rgba(255, 242, 200, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(p.x + driftX, p.y + driftY, rad, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = `rgba(255, 238, 175, ${alpha})`;
+            ctx.beginPath();
+            ctx.arc(p.x + driftX, p.y + driftY, p.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 遮罩產生邏輯 (Mask Canvas: 白色 = 鎖定靜態原圖，透明 = 露出 AI 影片)
+      // =========================================================================
+      function drawRoundedRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+      }
+
+      function rebuildMaskCanvas() {
+        maskCtx.clearRect(0, 0, W, H);
+
+        if (state.maskMode === 'dual') {
+          const d = state.dual;
+          maskCtx.save();
+          maskCtx.fillStyle = '#ffffff';
+          if (d.feather > 0) {
+            maskCtx.filter = `blur(${d.feather}px)`;
+          }
+
+          // 區域一：Logo 區
+          drawRoundedRect(
+            maskCtx,
+            (d.logoX / 100) * W,
+            (d.logoY / 100) * H,
+            (d.logoW / 100) * W,
+            (d.logoH / 100) * H,
+            24
+          );
+          maskCtx.fill();
+
+          // 區域二：中央標題區
+          drawRoundedRect(
+            maskCtx,
+            (d.titleX / 100) * W,
+            (d.titleY / 100) * H,
+            (d.titleW / 100) * W,
+            (d.titleH / 100) * H,
+            28
+          );
+          maskCtx.fill();
+          maskCtx.restore();
+        } else if (state.maskMode === 'gradient') {
+          const g = state.gradient;
+          const cx = W / 2;
+          const cy = (g.y / 100) * H;
+          const rad = (g.angle * Math.PI) / 180;
+          // 法向量（指向下方）
+          const nx = -Math.sin(rad);
+          const ny = Math.cos(rad);
+          const halfF = Math.max(1, g.feather / 2);
+
+          const grad = maskCtx.createLinearGradient(
+            cx - nx * halfF,
+            cy - ny * halfF,
+            cx + nx * halfF,
+            cy + ny * halfF
+          );
+          grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+          grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+          maskCtx.fillStyle = grad;
+          maskCtx.fillRect(0, 0, W, H);
+        } else if (state.maskMode === 'brush') {
+          maskCtx.drawImage(brushCanvas, 0, 0);
+        }
+
+        // 同步更新「顯示遮罩範圍」用的半透明青金色疊層
+        overlayTintCtx.clearRect(0, 0, W, H);
+        overlayTintCtx.drawImage(maskCanvas, 0, 0);
+        overlayTintCtx.globalCompositeOperation = 'source-in';
+        overlayTintCtx.fillStyle = 'rgba(20, 220, 195, 0.34)';
+        overlayTintCtx.fillRect(0, 0, W, H);
+        overlayTintCtx.globalCompositeOperation = 'source-over';
+
+        state.maskDirty = false;
+      }
+
+      // 初始化筆刷畫布（預設填滿上半部 40%）
+      function initBrushTopFill(saveUndo = true) {
+        if (saveUndo) pushBrushUndo();
+        brushCtx.clearRect(0, 0, W, H);
+        const grad = brushCtx.createLinearGradient(0, H * 0.33, 0, H * 0.46);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        brushCtx.fillStyle = grad;
+        brushCtx.fillRect(0, 0, W, H);
+        state.maskDirty = true;
+      }
+
+      function pushBrushUndo() {
+        const snap = createOffscreen(W, H);
+        snap.getContext('2d').drawImage(brushCanvas, 0, 0);
+        state.brush.undoStack.push(snap);
+        if (state.brush.undoStack.length > 10) {
+          state.brush.undoStack.shift();
+        }
+      }
+
+      // =========================================================================
+      // 主渲染迴圈 (60fps requestAnimationFrame)
+      // =========================================================================
+      function renderLoop(now) {
+        const dt = Math.min(0.1, (now - state.lastFrameTs) / 1000);
+        state.lastFrameTs = now;
+
+        if (state.maskDirty) {
+          rebuildMaskCanvas();
+        }
+
+        // 1. 更新時間與無縫循環修剪
+        if (state.useDemoVideo) {
+          if (state.isPlaying) {
+            state.recording.prevDemoTime = state.demoTime;
+            state.demoTime += dt * state.playbackSpeed;
+            const effectiveDur = Math.max(0.5, state.demoDuration - state.loopTrim);
+            if (state.demoTime >= effectiveDur) {
+              // 自動錄製 1 輪循環完成檢測
+              if (state.recording.active && state.recording.mode === 'auto' && state.recording.autoLoopStarted) {
+                stopRecording();
+              }
+              state.demoTime = state.demoTime % effectiveDur;
+            }
+          }
+          timeDisplay.textContent = `${state.demoTime.toFixed(2).padStart(5, '0')}s / ${state.demoDuration.toFixed(2).padStart(5, '0')}s`;
+        } else if (sourceVideo.readyState >= 2) {
+          const dur = sourceVideo.duration || 0;
+          const trimEnd = Math.max(0.2, dur - state.loopTrim);
+          if (state.isPlaying && dur > 0.3 && sourceVideo.currentTime >= trimEnd) {
+            if (state.recording.active && state.recording.mode === 'auto' && state.recording.autoLoopStarted) {
+              stopRecording();
+            }
+            sourceVideo.currentTime = 0;
+            if (sourceVideo.paused) sourceVideo.play().catch(() => {});
+          }
+          timeDisplay.textContent = `${sourceVideo.currentTime.toFixed(2).padStart(5, '0')}s / ${dur.toFixed(2).padStart(5, '0')}s`;
+        }
+
+        // 2. 繪製底層 AI 動態影片（套用色彩校正）
+        mainCtx.save();
+        mainCtx.fillStyle = '#000000';
+        mainCtx.fillRect(0, 0, W, H);
+
+        const c = state.color;
+        if (c.brightness !== 100 || c.contrast !== 100 || c.saturation !== 100 || c.hue !== 0) {
+          mainCtx.filter = `brightness(${c.brightness}%) contrast(${c.contrast}%) saturate(${c.saturation}%) hue-rotate(${c.hue}deg)`;
+        }
+
+        if (state.useDemoVideo) {
+          renderDemoVideoFrame(mainCtx, state.demoTime);
+        } else if (sourceVideo.readyState >= 2) {
+          drawCoverImage(mainCtx, sourceVideo, sourceVideo.videoWidth, sourceVideo.videoHeight);
+        }
+        mainCtx.restore();
+
+        // 3. 合成上層鎖定原圖（套用羽化遮罩）
+        const staticSource = state.useDemoImage ? demoStaticCanvas : state.userImage;
+        if (staticSource) {
+          tempCompositeCtx.clearRect(0, 0, W, H);
+          tempCompositeCtx.globalCompositeOperation = 'source-over';
+          tempCompositeCtx.drawImage(maskCanvas, 0, 0);
+          tempCompositeCtx.globalCompositeOperation = 'source-in';
+          if (state.useDemoImage) {
+            tempCompositeCtx.drawImage(demoStaticCanvas, 0, 0);
+          } else {
+            drawCoverImage(tempCompositeCtx, staticSource, staticSource.naturalWidth, staticSource.naturalHeight);
+          }
+          tempCompositeCtx.globalCompositeOperation = 'source-over';
+
+          mainCtx.drawImage(tempCompositeCanvas, 0, 0);
+        }
+
+        // 4. 若開啟「顯示遮罩範圍」且非錄製／非全螢幕，疊加青金色標示
+        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        if (state.showMaskOverlay && !state.recording.active && !isFs) {
+          mainCtx.drawImage(overlayTintCanvas, 0, 0);
+        }
+
+        // 5. 更新錄製計時器文字
+        if (state.recording.active) {
+          const elapsed = (performance.now() - state.recording.startTime) / 1000;
+          const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+          const secs = (elapsed % 60).toFixed(1).padStart(4, '0');
+          recTimerText.textContent = `錄製中 ${mins}:${secs}`;
+        }
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      // 等比例填滿 1920x1080（Cover 模式）
+      function drawCoverImage(ctx, img, srcW, srcH) {
+        if (!srcW || !srcH) return;
+        const scale = Math.max(W / srcW, H / srcH);
+        const dw = srcW * scale;
+        const dh = srcH * scale;
+        const dx = (W - dw) / 2;
+        const dy = (H - dh) / 2;
+        ctx.drawImage(img, dx, dy, dw, dh);
+      }
+
+      // =========================================================================
+      // 自由柔邊筆刷互動（支援滑鼠與觸控，精準座標映射）
+      // =========================================================================
+      function getCanvasPoint(evt) {
+        const rect = mainCanvas.getBoundingClientRect();
+        const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+        const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+        return {
+          x: ((clientX - rect.left) / rect.width) * W,
+          y: ((clientY - rect.top) / rect.height) * H
+        };
+      }
+
+      function stampBrush(x, y) {
+        const radius = state.brush.size / 2;
+        const innerR = radius * (1 - state.brush.softness / 100);
+        const grad = brushCtx.createRadialGradient(x, y, Math.max(0, innerR), x, y, radius);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+        brushCtx.save();
+        brushCtx.globalCompositeOperation = state.brush.mode === 'lock' ? 'source-over' : 'destination-out';
+        brushCtx.fillStyle = grad;
+        brushCtx.beginPath();
+        brushCtx.arc(x, y, radius, 0, Math.PI * 2);
+        brushCtx.fill();
+        brushCtx.restore();
+      }
+
+      function drawBrushSegment(x0, y0, x1, y1) {
+        const dist = Math.hypot(x1 - x0, y1 - y0);
+        const step = Math.max(4, state.brush.size * 0.14);
+        const steps = Math.max(1, Math.ceil(dist / step));
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          stampBrush(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        }
+        state.maskDirty = true;
+      }
+
+      function onPointerDown(evt) {
+        if (state.maskMode !== 'brush') return;
+        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        if (isFs) return;
+        evt.preventDefault();
+        pushBrushUndo();
+        const pt = getCanvasPoint(evt);
+        state.brush.isDrawing = true;
+        state.brush.lastX = pt.x;
+        state.brush.lastY = pt.y;
+        stampBrush(pt.x, pt.y);
+        state.maskDirty = true;
+      }
+
+      function onPointerMove(evt) {
+        if (!state.brush.isDrawing || state.maskMode !== 'brush') return;
+        evt.preventDefault();
+        const pt = getCanvasPoint(evt);
+        drawBrushSegment(state.brush.lastX, state.brush.lastY, pt.x, pt.y);
+        state.brush.lastX = pt.x;
+        state.brush.lastY = pt.y;
+      }
+
+      function onPointerUp() {
+        state.brush.isDrawing = false;
+      }
+
+      mainCanvas.addEventListener('mousedown', onPointerDown);
+      window.addEventListener('mousemove', onPointerMove);
+      window.addEventListener('mouseup', onPointerUp);
+      mainCanvas.addEventListener('touchstart', onPointerDown, { passive: false });
+      mainCanvas.addEventListener('touchmove', onPointerMove, { passive: false });
+      window.addEventListener('touchend', onPointerUp);
+
+      // =========================================================================
+      // 檔案上傳與拖放處理
+      // =========================================================================
+      function handleImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          showToast('請選擇有效的圖片檔案 (JPG / PNG)');
+          return;
+        }
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          state.userImage = img;
+          state.useDemoImage = false;
+          dropImage.classList.add('loaded');
+          statusImage.textContent = file.name;
+          updateSourceBadge();
+          showToast(`已載入原圖：${file.name}`);
+        };
+        img.src = url;
+      }
+
+      function handleVideoFile(file) {
+        if (!file || !file.type.startsWith('video/')) {
+          showToast('請選擇有效的影片檔案 (MP4 / WebM / MOV)');
+          return;
+        }
+        const url = URL.createObjectURL(file);
+        sourceVideo.src = url;
+        sourceVideo.playbackRate = state.playbackSpeed;
+        sourceVideo.onloadeddata = () => {
+          state.useDemoVideo = false;
+          state.isPlaying = true;
+          sourceVideo.currentTime = 0;
+          sourceVideo.play().catch(() => {});
+          btnPlayPause.textContent = '⏸ 暫停';
+          dropVideo.classList.add('loaded');
+          statusVideo.textContent = file.name;
+          updateSourceBadge();
+          showToast(`已載入 AI 影片：${file.name}`);
+        };
+      }
+
+      function updateSourceBadge() {
+        if (state.useDemoImage && state.useDemoVideo) {
+          sourceModeBadge.textContent = '● 內建示範素材';
+        } else if (!state.useDemoImage && !state.useDemoVideo) {
+          sourceModeBadge.textContent = '● 自訂原圖＋影片';
+        } else {
+          sourceModeBadge.textContent = '● 混合模式（部分示範）';
+        }
+      }
+
+      function bindDropzone(el, handler) {
+        el.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          el.classList.add('dragover');
+        });
+        el.addEventListener('dragleave', () => el.classList.remove('dragover'));
+        el.addEventListener('drop', (e) => {
+          e.preventDefault();
+          el.classList.remove('dragover');
+          if (e.dataTransfer.files.length > 0) {
+            handler(e.dataTransfer.files[0]);
+          }
+        });
+      }
+
+      inputImage.addEventListener('change', (e) => handleImageFile(e.target.files[0]));
+      inputVideo.addEventListener('change', (e) => handleVideoFile(e.target.files[0]));
+      bindDropzone(dropImage, handleImageFile);
+      bindDropzone(dropVideo, handleVideoFile);
+
+      btnLoadDemo.addEventListener('click', () => {
+        state.useDemoImage = true;
+        state.useDemoVideo = true;
+        state.demoTime = 0;
+        state.isPlaying = true;
+        sourceVideo.pause();
+        dropImage.classList.remove('loaded');
+        dropVideo.classList.remove('loaded');
+        statusImage.textContent = '已使用內建示範圖';
+        statusVideo.textContent = '已使用內建波浪';
+        btnPlayPause.textContent = '⏸ 暫停';
+        updateSourceBadge();
+        showToast('已切換回內建示範晚宴素材');
+      });
+
+      // =========================================================================
+      // UI 控制項綁定
+      // =========================================================================
+      function bindSlider(id, valId, suffix, onChange) {
+        const el = document.getElementById(id);
+        const valEl = document.getElementById(valId);
+        el.addEventListener('input', () => {
+          const v = parseFloat(el.value);
+          valEl.textContent = `${v}${suffix}`;
+          onChange(v);
+        });
+      }
+
+      // 雙區智慧鎖定滑桿
+      bindSlider('logoX', 'valLogoX', '%', (v) => { state.dual.logoX = v; state.maskDirty = true; });
+      bindSlider('logoY', 'valLogoY', '%', (v) => { state.dual.logoY = v; state.maskDirty = true; });
+      bindSlider('logoW', 'valLogoW', '%', (v) => { state.dual.logoW = v; state.maskDirty = true; });
+      bindSlider('logoH', 'valLogoH', '%', (v) => { state.dual.logoH = v; state.maskDirty = true; });
+      bindSlider('titleX', 'valTitleX', '%', (v) => { state.dual.titleX = v; state.maskDirty = true; });
+      bindSlider('titleY', 'valTitleY', '%', (v) => { state.dual.titleY = v; state.maskDirty = true; });
+      bindSlider('titleW', 'valTitleW', '%', (v) => { state.dual.titleW = v; state.maskDirty = true; });
+      bindSlider('titleH', 'valTitleH', '%', (v) => { state.dual.titleH = v; state.maskDirty = true; });
+      bindSlider('dualFeather', 'valDualFeather', ' px', (v) => { state.dual.feather = v; state.maskDirty = true; });
+
+      // 上半部漸層滑桿
+      bindSlider('gradY', 'valGradY', '%', (v) => { state.gradient.y = v; state.maskDirty = true; });
+      bindSlider('gradAngle', 'valGradAngle', '°', (v) => { state.gradient.angle = v; state.maskDirty = true; });
+      bindSlider('gradFeather', 'valGradFeather', ' px', (v) => { state.gradient.feather = v; state.maskDirty = true; });
+
+      // 筆刷滑桿與按鈕
+      bindSlider('brushSize', 'valBrushSize', ' px', (v) => { state.brush.size = v; });
+      bindSlider('brushSoft', 'valBrushSoft', '%', (v) => { state.brush.softness = v; });
+
+      btnBrushLock.addEventListener('click', () => {
+        state.brush.mode = 'lock';
+        btnBrushLock.classList.add('btn-active');
+        btnBrushErase.classList.remove('btn-active');
+      });
+      btnBrushErase.addEventListener('click', () => {
+        state.brush.mode = 'erase';
+        btnBrushErase.classList.add('btn-active');
+        btnBrushLock.classList.remove('btn-active');
+      });
+      btnBrushUndo.addEventListener('click', () => {
+        if (state.brush.undoStack.length === 0) {
+          showToast('沒有可復原的筆刷步驟');
+          return;
+        }
+        const prev = state.brush.undoStack.pop();
+        brushCtx.clearRect(0, 0, W, H);
+        brushCtx.drawImage(prev, 0, 0);
+        state.maskDirty = true;
+      });
+      btnBrushFillTop.addEventListener('click', () => {
+        initBrushTopFill(true);
+        showToast('已重設筆刷為上半部鎖定');
+      });
+      btnBrushClear.addEventListener('click', () => {
+        pushBrushUndo();
+        brushCtx.clearRect(0, 0, W, H);
+        state.maskDirty = true;
+        showToast('已清除所有筆刷遮罩');
+      });
+
+      // 切換遮罩模式
+      segButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          segButtons.forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.maskMode = btn.dataset.maskMode;
+          panelDual.classList.toggle('hidden', state.maskMode !== 'dual');
+          panelGradient.classList.toggle('hidden', state.maskMode !== 'gradient');
+          panelBrush.classList.toggle('hidden', state.maskMode !== 'brush');
+          mainCanvas.classList.toggle('brush-active', state.maskMode === 'brush');
+          state.maskDirty = true;
+        });
+      });
+
+      chkShowMask.addEventListener('change', (e) => {
+        state.showMaskOverlay = e.target.checked;
+      });
+
+      // 播放速度、修剪與色彩微調
+      bindSlider('playbackSpeed', 'valSpeed', 'x', (v) => {
+        state.playbackSpeed = v;
+        sourceVideo.playbackRate = v;
+      });
+      bindSlider('loopTrim', 'valLoopTrim', 's', (v) => { state.loopTrim = v; });
+      bindSlider('colorBright', 'valBright', '%', (v) => { state.color.brightness = v; });
+      bindSlider('colorContrast', 'valContrast', '%', (v) => { state.color.contrast = v; });
+      bindSlider('colorSat', 'valSat', '%', (v) => { state.color.saturation = v; });
+      bindSlider('colorHue', 'valHue', '°', (v) => { state.color.hue = v; });
+
+      btnResetColor.addEventListener('click', () => {
+        state.color = { brightness: 100, contrast: 100, saturation: 100, hue: 0 };
+        document.getElementById('colorBright').value = 100;
+        document.getElementById('colorContrast').value = 100;
+        document.getElementById('colorSat').value = 100;
+        document.getElementById('colorHue').value = 0;
+        document.getElementById('valBright').textContent = '100%';
+        document.getElementById('valContrast').textContent = '100%';
+        document.getElementById('valSat').textContent = '100%';
+        document.getElementById('valHue').textContent = '0°';
+        showToast('已重設 AI 影片色彩參數');
+      });
+
+      btnPlayPause.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        if (!state.useDemoVideo) {
+          if (state.isPlaying) sourceVideo.play().catch(() => {});
+          else sourceVideo.pause();
+        }
+        btnPlayPause.textContent = state.isPlaying ? '⏸ 暫停' : '▶ 播放';
+      });
+
+      btnToggleSidebar.addEventListener('click', () => {
+        sidebar.classList.toggle('collapsed');
+        btnToggleSidebar.textContent = sidebar.classList.contains('collapsed') ? '☰ 展開面板' : '☰ 收合面板';
+      });
+
+      // =========================================================================
+      // 現場全螢幕播放模式（自動隱藏滑鼠與浮動退出鈕）
+      // =========================================================================
+      btnFullscreen.addEventListener('click', () => {
+        if (canvasFrame.requestFullscreen) {
+          canvasFrame.requestFullscreen();
+        } else if (canvasFrame.webkitRequestFullscreen) {
+          canvasFrame.webkitRequestFullscreen();
+        }
+      });
+
+      fsExitBtn.addEventListener('click', () => {
+        if (document.exitFullscreen) document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      });
+
+      function resetFsCursorTimer() {
+        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        if (!isFs) return;
+        canvasFrame.classList.remove('cursor-hidden');
+        fsExitBtn.style.display = 'block';
+        fsExitBtn.style.opacity = '1';
+        clearTimeout(state.fsCursorTimer);
+        state.fsCursorTimer = setTimeout(() => {
+          canvasFrame.classList.add('cursor-hidden');
+          fsExitBtn.style.opacity = '0';
+        }, 2000);
+      }
+
+      canvasFrame.addEventListener('mousemove', resetFsCursorTimer);
+      document.addEventListener('fullscreenchange', () => {
+        const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+        if (isFs) {
+          resetFsCursorTimer();
+        } else {
+          clearTimeout(state.fsCursorTimer);
+          canvasFrame.classList.remove('cursor-hidden');
+          fsExitBtn.style.display = 'none';
+        }
+      });
+
+      // =========================================================================
+      // 匯出功能：1080p 影片錄製 (MediaRecorder) ＋ 透明羽化 PNG
+      // =========================================================================
+      function pickSupportedMime() {
+        const candidates = [
+          { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
+          { mime: 'video/mp4', ext: 'mp4' },
+          { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+          { mime: 'video/webm;codecs=vp8', ext: 'webm' },
+          { mime: 'video/webm', ext: 'webm' }
+        ];
+        for (const item of candidates) {
+          if (window.MediaRecorder && MediaRecorder.isTypeSupported(item.mime)) {
+            return item;
+          }
+        }
+        return { mime: '', ext: 'webm' };
+      }
+
+      function startRecording() {
+        if (typeof mainCanvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+          showToast('目前瀏覽器不支援畫布錄影，建議使用 Chrome 或 Edge');
+          return;
+        }
+
+        const mode = document.querySelector('input[name="recMode"]:checked').value;
+        const format = pickSupportedMime();
+        state.recording.mode = mode;
+        state.recording.chunks = [];
+        state.recording.mimeType = format.mime;
+        state.recording.ext = format.ext;
+
+        // 確保錄製時處於播放狀態，若為自動 1 輪循環則歸零起錄
+        state.isPlaying = true;
+        btnPlayPause.textContent = '⏸ 暫停';
+        if (mode === 'auto') {
+          if (state.useDemoVideo) {
+            state.demoTime = 0;
+          } else {
+            sourceVideo.currentTime = 0;
+            sourceVideo.play().catch(() => {});
+          }
+        }
+
+        const stream = mainCanvas.captureStream(30);
+        const options = { videoBitsPerSecond: 14000000 };
+        if (format.mime) options.mimeType = format.mime;
+
+        try {
+          const recorder = new MediaRecorder(stream, options);
+          recorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) {
+              state.recording.chunks.push(e.data);
+            }
+          };
+          recorder.onstop = () => {
+            const blob = new Blob(state.recording.chunks, { type: format.mime || 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `gala_composite_1080p.${state.recording.ext}`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            showToast(`影片匯出完成！（.${state.recording.ext.toUpperCase()}）`);
+          };
+
+          recorder.start(100);
+          state.recording.recorder = recorder;
+          state.recording.active = true;
+          state.recording.startTime = performance.now();
+          state.recording.autoLoopStarted = false;
+
+          // 延遲 150ms 開啟循環終點偵測，避免剛歸零時誤判
+          setTimeout(() => {
+            state.recording.autoLoopStarted = true;
+          }, 150);
+
+          recBadge.classList.add('active');
+          btnRecord.classList.remove('btn-gold');
+          btnRecord.classList.add('btn-danger');
+          btnRecord.textContent = '⏹ 停止錄製並下載';
+          showToast(mode === 'auto' ? '開始自動錄製 1 輪完整循環...' : '開始手動錄製 1080p 合成影片...');
+        } catch (err) {
+          showToast('啟動錄製失敗，請確認瀏覽器權限或改用 Chrome');
+        }
+      }
+
+      function stopRecording() {
+        if (!state.recording.active) return;
+        state.recording.active = false;
+        state.recording.autoLoopStarted = false;
+        recBadge.classList.remove('active');
+        btnRecord.classList.remove('btn-danger');
+        btnRecord.classList.add('btn-gold');
+        btnRecord.textContent = '⏺ 錄製並匯出合成影片 (1080p)';
+        if (state.recording.recorder && state.recording.recorder.state !== 'inactive') {
+          state.recording.recorder.stop();
+        }
+      }
+
+      btnRecord.addEventListener('click', () => {
+        if (state.recording.active) stopRecording();
+        else startRecording();
+      });
+
+      // 匯出透明羽化 PNG（直接給 iMovie 上層軌道使用）
+      btnExportPng.addEventListener('click', () => {
+        rebuildMaskCanvas();
+        const staticSource = state.useDemoImage ? demoStaticCanvas : state.userImage;
+        if (!staticSource) return;
+
+        tempCompositeCtx.clearRect(0, 0, W, H);
+        tempCompositeCtx.globalCompositeOperation = 'source-over';
+        tempCompositeCtx.drawImage(maskCanvas, 0, 0);
+        tempCompositeCtx.globalCompositeOperation = 'source-in';
+        if (state.useDemoImage) {
+          tempCompositeCtx.drawImage(demoStaticCanvas, 0, 0);
+        } else {
+          drawCoverImage(tempCompositeCtx, staticSource, staticSource.naturalWidth, staticSource.naturalHeight);
+        }
+        tempCompositeCtx.globalCompositeOperation = 'source-over';
+
+        tempCompositeCanvas.toBlob((blob) => {
+          if (!blob) return;
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'gala_locked_text_mask_1920x1080.png';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          showToast('已匯出 1920×1080 透明羽化 PNG！');
+        }, 'image/png');
+      });
+
+      // =========================================================================
+      // 啟動初始化
+      // =========================================================================
+      buildDemoStaticGraphic();
+      initBrushTopFill(false);
+      rebuildMaskCanvas();
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>
